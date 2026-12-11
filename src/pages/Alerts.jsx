@@ -58,7 +58,7 @@ export default function Alerts() {
   };
 
   return (
-    <div className="min-h-screen w-full pt-[100px] pb-16 px-4 md:px-8 bg-gradient-to-b from-slate-950 via-slate-900 to-black">
+    <div className="min-h-screen w-full pt-28 md:pt-32 pb-12 px-4 md:px-8 bg-gradient-to-b from-slate-950 via-slate-900 to-black">
       <div className="max-w-4xl mx-auto space-y-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

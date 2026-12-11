@@ -70,7 +70,7 @@ export default function EmergencyContacts() {
 
   return (
     <div
-      className="min-h-screen w-full pt-[100px] pb-16 px-4 flex items-center justify-center"
+      className="min-h-screen w-full pt-28 md:pt-32 pb-12 px-4 md:px-8 flex items-center justify-center"
       style={{
         backgroundImage: "linear-gradient(rgba(10, 15, 30, 0.7), rgba(10, 15, 30, 0.8)), url('/CONTACT.jpg')",
         backgroundSize: 'cover',

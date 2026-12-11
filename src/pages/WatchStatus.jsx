@@ -72,7 +72,7 @@ export default function WatchStatus() {
 
   return (
     <div
-      className="min-h-screen w-full pt-[100px] pb-12 px-4 md:px-8"
+      className="min-h-screen w-full pt-28 md:pt-32 pb-12 px-4 md:px-8"
       style={{
         backgroundImage: "linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.75)), url('/BATTERY.png')",
         backgroundSize: 'cover',

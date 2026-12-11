@@ -10,12 +10,15 @@ import WatchStatus from './pages/WatchStatus';
 import EmergencyContacts from './pages/EmergencyContacts';
 import Alerts from './pages/Alerts';
 import SafetyQuiz from './pages/SafetyQuiz';
+import SosBanner from './components/SosBanner';
 import { getTelemetry } from './services/api';
+import { useDevice } from './services/useDevice';
 
 export default function App() {
   const location = useLocation();
   const [isSOSOpen, setIsSOSOpen] = useState(false);
   const [telemetry, setTelemetry] = useState(null);
+  const { device } = useDevice();
 
   useEffect(() => {
     const fetchLive = async () => {
@@ -29,7 +32,12 @@ export default function App() {
 
     fetchLive();
     const interval = setInterval(fetchLive, 2500);
-    return () => clearInterval(interval);
+    const onAck = () => setTelemetry((prev) => (prev ? { ...prev, sosLatch: null } : prev));
+    window.addEventListener('kavach:sos-ack', onAck);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('kavach:sos-ack', onAck);
+    };
   }, []);
 
   const isHomeScreen = location.pathname === '/';
@@ -51,6 +59,9 @@ export default function App() {
         <Route path="/alerts" element={<Alerts />} />
         <Route path="/quiz" element={<SafetyQuiz />} />
       </Routes>
+
+      {/* SOS raised by the physical wearable or dashboard (stays until acknowledged) */}
+      <SosBanner sosLatch={device.sosLatch || telemetry?.sosLatch} />
 
       {/* Global Emergency SOS Modal */}
       <SOSModal

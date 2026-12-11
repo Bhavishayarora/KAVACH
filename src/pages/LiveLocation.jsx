@@ -6,8 +6,8 @@ import { getTelemetry } from '../services/api';
 export default function LiveLocation() {
   const navigate = useNavigate();
   const [coords, setCoords] = useState({
-    lat: 28.6139,
-    lon: 77.209,
+    lat: 30.765278,
+    lon: 76.785556,
   });
   const [lastSync, setLastSync] = useState(new Date().toLocaleTimeString());
   const [isLoading, setIsLoading] = useState(true);
@@ -36,7 +36,7 @@ export default function LiveLocation() {
   const externalMapsUrl = `https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lon}`;
 
   return (
-    <div className="min-h-screen w-full pt-[100px] pb-12 px-4 md:px-8 bg-gradient-to-b from-cyan-950/80 via-slate-900 to-black flex flex-col items-center justify-center">
+    <div className="min-h-screen w-full pt-28 md:pt-32 pb-12 px-4 md:px-8 bg-gradient-to-b from-cyan-950/80 via-slate-900 to-black flex flex-col items-center justify-center">
       <div className="w-full max-w-5xl space-y-6">
         {/* Header */}
         <div className="text-center space-y-2">

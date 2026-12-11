@@ -99,7 +99,7 @@ export default function SafetyQuiz() {
   };
 
   return (
-    <div className="min-h-screen w-full pt-[100px] pb-16 px-4 flex items-center justify-center bg-gradient-to-b from-slate-950 via-indigo-950 to-slate-900">
+    <div className="min-h-screen w-full pt-28 md:pt-32 pb-12 px-4 md:px-8 flex items-center justify-center bg-gradient-to-b from-slate-950 via-indigo-950 to-slate-900">
       <div className="w-full max-w-2xl glass-panel p-6 sm:p-8 space-y-6">
         {/* Header */}
         <div className="text-center space-y-2">

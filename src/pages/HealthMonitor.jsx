@@ -21,6 +21,8 @@ import {
   AlertOctagon,
   ArrowLeft,
   Sparkles,
+  Heart,
+  Droplets,
 } from 'lucide-react';
 import { getTelemetry } from '../services/api';
 
@@ -38,16 +40,23 @@ ChartJS.register(
 export default function HealthMonitor() {
   const navigate = useNavigate();
   const [data, setData] = useState({
-    LAT: 28.6139,
-    LON: 77.209,
+    LAT: 30.765278,
+    LON: 76.785556,
     X: 120,
     Y: -45,
     Z: 980,
+    bpm: null,
+    spo2: null,
+    status: 'NORMAL',
+    trigger: 'NONE',
+    sosLatch: null,
+    sensors: null,
+    vitals: null,
   });
 
   const [motion, setMotion] = useState(988);
   const [status, setStatus] = useState('SAFE 🟢');
-  const [isFall, setIsFall] = useState(false);
+  const [isAlert, setIsAlert] = useState(false);
 
   const [chartHistory, setChartHistory] = useState({
     labels: Array.from({ length: 10 }, (_, i) => `${10 - i}s ago`),
@@ -57,7 +66,9 @@ export default function HealthMonitor() {
   const updateTelemetry = async () => {
     try {
       const telemetry = await getTelemetry();
-      setData(telemetry);
+      if (!telemetry) return;
+
+      setData((prev) => ({ ...prev, ...telemetry }));
 
       const x = Number(telemetry.X) || 0;
       const y = Number(telemetry.Y) || 0;
@@ -65,15 +76,31 @@ export default function HealthMonitor() {
       const currentMotion = Math.round(Math.sqrt(x * x + y * y + z * z));
       setMotion(currentMotion);
 
-      if (currentMotion > 25000) {
-        setStatus('FALL ALERT 🔴');
-        setIsFall(true);
+      const hasLatchedSos = Boolean(telemetry.sosLatch) || telemetry.status === 'SOS';
+      const activeTrigger = telemetry.sosLatch?.trigger || telemetry.trigger || 'BUTTON';
+      const bpmNum = telemetry.bpm != null ? Number(telemetry.bpm) : null;
+      const abnormalBpm = bpmNum != null && (bpmNum > 140 || bpmNum < 40);
+      const jerkDetected = activeTrigger === 'JERK' || currentMotion >= 2500;
+
+      if (hasLatchedSos) {
+        setStatus(`SOS: ${activeTrigger} 🚨`);
+        setIsAlert(true);
+      } else if (abnormalBpm) {
+        setStatus(bpmNum > 140 ? 'HIGH BPM (>140) 🚨' : 'LOW BPM (<40) 🚨');
+        setIsAlert(true);
+      } else if (jerkDetected) {
+        setStatus('JERK DETECTED 🚨');
+        setIsAlert(true);
       } else {
         setStatus('SAFE 🟢');
-        setIsFall(false);
+        setIsAlert(false);
       }
 
-      const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const now = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
 
       setChartHistory((prev) => {
         const nextLabels = [...prev.labels.slice(1), now];
@@ -92,32 +119,36 @@ export default function HealthMonitor() {
   }, []);
 
   const simulateFallImpact = () => {
-    const highMotion = 28500;
+    const highMotion = 2650; // 2.65g (> 2.5g MPU6050 jerk threshold)
     setMotion(highMotion);
-    setStatus('FALL ALERT 🔴');
-    setIsFall(true);
+    setStatus('JERK DETECTED 🚨');
+    setIsAlert(true);
     setChartHistory((prev) => ({
       labels: [...prev.labels.slice(1), new Date().toLocaleTimeString()],
       values: [...prev.values.slice(1), highMotion],
     }));
 
-    // Auto-recover after 4 seconds for testing
     setTimeout(() => {
-      setIsFall(false);
+      setIsAlert(false);
       setStatus('SAFE 🟢');
     }, 4000);
   };
+
+  const bpmValue = data.bpm != null ? Number(data.bpm) : null;
+  const spo2Value = data.spo2 != null ? Number(data.spo2) : null;
+  const isAbnormalBpm = bpmValue != null && (bpmValue > 140 || bpmValue < 40);
+  const fingerDetected = data.sensors?.max30102?.finger;
 
   const chartData = {
     labels: chartHistory.labels,
     datasets: [
       {
-        label: 'Motion Magnitude',
+        label: 'Motion Magnitude (mg)',
         data: chartHistory.values,
-        borderColor: isFall ? '#ef4444' : '#00eaff',
-        backgroundColor: isFall ? 'rgba(239, 68, 68, 0.2)' : 'rgba(0, 234, 255, 0.15)',
+        borderColor: isAlert ? '#ef4444' : '#00eaff',
+        backgroundColor: isAlert ? 'rgba(239, 68, 68, 0.2)' : 'rgba(0, 234, 255, 0.15)',
         borderWidth: 3,
-        pointBackgroundColor: isFall ? '#ef4444' : '#00eaff',
+        pointBackgroundColor: isAlert ? '#ef4444' : '#00eaff',
         pointBorderColor: '#ffffff',
         pointRadius: 4,
         fill: true,
@@ -155,7 +186,7 @@ export default function HealthMonitor() {
 
   return (
     <div
-      className="min-h-screen w-full pt-[100px] pb-12 px-4 md:px-8"
+      className="min-h-screen w-full pt-28 md:pt-32 pb-12 px-4 md:px-8"
       style={{
         backgroundImage: "linear-gradient(rgba(10, 15, 30, 0.75), rgba(10, 15, 30, 0.85)), url('/HEALTH1.png')",
         backgroundSize: 'cover',
@@ -174,8 +205,83 @@ export default function HealthMonitor() {
             CHILD HEALTH AI
           </h1>
           <p className="text-sm text-gray-300 max-w-xl mx-auto">
-            Autonomous sensor readings for fall detection, IMU orientation, and movement frequency.
+            Live MAX30102 pulse oximetry, MPU6050 jerk detection, and latched SOS monitoring.
           </p>
+        </div>
+
+        {/* MAX30102 Vitals Row (Heart Rate & SpO2) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Heart Rate Card */}
+          <div
+            className={`glass-panel p-6 flex items-center justify-between transition-all duration-300 ${
+              isAbnormalBpm
+                ? 'border-red-500/80 shadow-[0_0_40px_rgba(239,68,68,0.7)]'
+                : 'hover:shadow-[0_0_35px_rgba(244,63,94,0.45)]'
+            }`}
+          >
+            <div>
+              <span className="text-xs uppercase tracking-widest text-gray-300 font-semibold block">
+                Heart Rate (MAX30102)
+              </span>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span
+                  className={`text-4xl font-black font-mono ${
+                    isAbnormalBpm ? 'text-red-400 animate-pulse' : 'text-rose-400'
+                  }`}
+                >
+                  {bpmValue != null ? bpmValue : '--'}
+                </span>
+                <span className="text-sm font-bold text-gray-300">BPM</span>
+              </div>
+              <span
+                className={`text-xs mt-1.5 block font-semibold ${
+                  isAbnormalBpm ? 'text-red-300' : 'text-gray-400'
+                }`}
+              >
+                {isAbnormalBpm
+                  ? bpmValue > 140
+                    ? 'SOS Triggered: Heart rate exceeded 140 BPM!'
+                    : 'SOS Triggered: Heart rate dropped below 40 BPM!'
+                  : fingerDetected === false
+                  ? 'Place finger on sensor (Safe Range: 40 – 140 BPM)'
+                  : 'Safe Range: 40 – 140 BPM (SOS outside range)'}
+              </span>
+            </div>
+
+            <div
+              className={`w-14 h-14 rounded-2xl flex items-center justify-center border ${
+                isAbnormalBpm
+                  ? 'bg-red-500/30 border-red-400 text-red-400 animate-bounce'
+                  : 'bg-rose-500/20 border-rose-400/40 text-rose-400 animate-pulse'
+              }`}
+            >
+              <Heart className="w-7 h-7 fill-current" />
+            </div>
+          </div>
+
+          {/* SpO2 Card */}
+          <div className="glass-panel p-6 flex items-center justify-between hover:shadow-[0_0_35px_#00eaff] transition-all duration-300">
+            <div>
+              <span className="text-xs uppercase tracking-widest text-gray-300 font-semibold block">
+                Blood Oxygen SpO2 (MAX30102)
+              </span>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-4xl font-black font-mono text-cyan-300">
+                  {spo2Value != null ? spo2Value : '--'}
+                </span>
+                <span className="text-sm font-bold text-gray-300">%</span>
+              </div>
+              <span className="text-xs text-gray-400 mt-1.5 block">
+                {data.vitals?.spo2Source === 'LIVE'
+                  ? 'Live optical SpO2 reading'
+                  : 'Optimal saturation: 95% – 100%'}
+              </span>
+            </div>
+
+            <div className="w-14 h-14 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300">
+              <Droplets className="w-7 h-7" />
+            </div>
+          </div>
         </div>
 
         {/* 4 Cards Grid */}
@@ -193,7 +299,7 @@ export default function HealthMonitor() {
           {/* Card 2: Accelerometer */}
           <div className="glass-panel p-6 flex flex-col items-center justify-center text-center hover:-translate-y-2 transition-transform duration-300 hover:shadow-[0_0_35px_#00eaff]">
             <Compass className="w-10 h-10 text-[#00eaff] mb-3" />
-            <h3 className="text-xs uppercase tracking-widest text-gray-300 font-semibold">Accelerometer (6-Axis)</h3>
+            <h3 className="text-xs uppercase tracking-widest text-gray-300 font-semibold">Accelerometer (MPU6050)</h3>
             <div className="mt-3 text-base font-bold text-white font-mono flex items-center justify-center gap-3">
               <div>X: <span className="text-cyan-300">{data.X ?? '--'}</span></div>
               <div>Y: <span className="text-cyan-300">{data.Y ?? '--'}</span></div>
@@ -206,25 +312,25 @@ export default function HealthMonitor() {
             <Waves className="w-10 h-10 text-[#00eaff] mb-3" />
             <h3 className="text-xs uppercase tracking-widest text-gray-300 font-semibold">Movement Index</h3>
             <div className="mt-3 text-3xl font-extrabold text-white font-mono drop-shadow-[0_0_15px_#00eaff]">
-              {motion}
+              {motion} <span className="text-xs font-normal text-cyan-300">mg</span>
             </div>
           </div>
 
-          {/* Card 4: Health Status */}
+          {/* Card 4: Health / SOS Status */}
           <div
             className={`glass-panel p-6 flex flex-col items-center justify-center text-center hover:-translate-y-2 transition-transform duration-300 ${
-              isFall ? 'border-red-500/70 shadow-[0_0_40px_rgba(239,68,68,0.7)]' : 'hover:shadow-[0_0_35px_#10b981]'
+              isAlert ? 'border-red-500/70 shadow-[0_0_40px_rgba(239,68,68,0.7)]' : 'hover:shadow-[0_0_35px_#10b981]'
             }`}
           >
-            {isFall ? (
+            {isAlert ? (
               <AlertOctagon className="w-10 h-10 text-red-500 mb-3 animate-bounce" />
             ) : (
               <ShieldCheck className="w-10 h-10 text-emerald-400 mb-3" />
             )}
             <h3 className="text-xs uppercase tracking-widest text-gray-300 font-semibold">Status</h3>
             <div
-              className={`mt-3 text-2xl font-black font-mono ${
-                isFall ? 'text-red-400 animate-pulse' : 'text-emerald-400'
+              className={`mt-3 text-xl font-black font-mono ${
+                isAlert ? 'text-red-400 animate-pulse' : 'text-emerald-400'
               }`}
             >
               {status}
@@ -240,16 +346,17 @@ export default function HealthMonitor() {
                 <Activity className="w-5 h-5 text-[#00eaff]" />
                 Live Motion Dynamics
               </h2>
-              <p className="text-xs text-gray-300">Continuous 1.5-second sampling of IMU magnitude vector.</p>
+              <p className="text-xs text-gray-300">
+                Continuous 1.5-second sampling of MPU6050 magnitude vector (SOS threshold: 2500 mg / 2.5g).
+              </p>
             </div>
 
-            {/* Test Simulation Trigger */}
             <button
               onClick={simulateFallImpact}
-              className="px-3.5 py-1.5 rounded-full bg-red-600/30 hover:bg-red-600/60 border border-red-500/60 text-xs font-semibold text-red-200 transition flex items-center gap-1.5 self-start sm:self-auto"
+              className="px-3.5 py-1.5 rounded-full bg-red-600/30 hover:bg-red-600/60 border border-red-500/60 text-xs font-semibold text-red-200 transition flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-red-400" />
-              Simulate High Impact / Fall
+              Simulate Jerk / Impact
             </button>
           </div>
 

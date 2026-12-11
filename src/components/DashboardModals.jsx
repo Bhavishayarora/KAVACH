@@ -4,7 +4,6 @@ import {
   X,
   MapPin,
   ExternalLink,
-  BatteryCharging,
   BatteryMedium,
   Wifi,
   Heart,
@@ -12,13 +11,12 @@ import {
   Phone,
   PhoneCall,
   MessageSquare,
-  ShieldAlert,
   ArrowRight,
   AlertTriangle,
   Radio,
   CheckCircle2,
   Clock,
-  Sparkles,
+  Droplets,
   Zap,
 } from 'lucide-react';
 import { getContacts, triggerSOS } from '../services/api';
@@ -51,8 +49,8 @@ export default function DashboardModals({ activeModule, onClose, telemetry, onOp
 
   if (!activeModule) return null;
 
-  const lat = telemetry?.LAT ?? 28.6139;
-  const lon = telemetry?.LON ?? 77.209;
+  const lat = telemetry?.LAT ?? 30.765278;
+  const lon = telemetry?.LON ?? 76.785556;
   const battery = telemetry?.battery ?? 85;
   const signal = telemetry?.signal ?? 'EXCELLENT 📶';
   const charging = telemetry?.charging ?? false;
@@ -60,6 +58,13 @@ export default function DashboardModals({ activeModule, onClose, telemetry, onOp
   const motionY = telemetry?.Y ?? -45;
   const motionZ = telemetry?.Z ?? 980;
   const motionMagnitude = Math.round(Math.sqrt(motionX ** 2 + motionY ** 2 + motionZ ** 2));
+
+  const bpm = telemetry?.bpm ?? null;
+  const spo2 = telemetry?.spo2 ?? null;
+  const isHighBpm = bpm != null && bpm > 140;
+  const isLowBpm = bpm != null && bpm < 40;
+  const isAbnormalBpm = isHighBpm || isLowBpm;
+  const isJerkAlert = telemetry?.trigger === 'JERK' || motionMagnitude >= 2500;
 
   // Estimated runtime: ~24 hours on 100% battery
   const hoursLeft = Math.floor((battery / 100) * 24);
@@ -147,7 +152,6 @@ export default function DashboardModals({ activeModule, onClose, telemetry, onOp
               <span>3D Precision Fix</span>
             </div>
 
-            {/* Embedded Mini Map Preview */}
             <div className="relative w-full h-56 rounded-2xl overflow-hidden border border-white/20 shadow-inner bg-slate-950">
               <iframe
                 title="Child Geolocation Map"
@@ -160,7 +164,6 @@ export default function DashboardModals({ activeModule, onClose, telemetry, onOp
               </div>
             </div>
 
-            {/* Location Status Chips */}
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="p-3 rounded-xl bg-white/5 border border-white/10">
                 <span className="text-[11px] text-gray-400 block mb-0.5">CURRENT GEO-FENCE</span>
@@ -178,7 +181,6 @@ export default function DashboardModals({ activeModule, onClose, telemetry, onOp
               </div>
             </div>
 
-            {/* Action Buttons */}
             <div className="pt-2 flex items-center gap-3">
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${lat},${lon}`}
@@ -204,7 +206,6 @@ export default function DashboardModals({ activeModule, onClose, telemetry, onOp
         {/* ================= BATTERY MODULE ================= */}
         {activeModule === 'battery' && (
           <div className="space-y-4">
-            {/* Battery Highlight Card */}
             <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-950/40 via-slate-800 to-slate-900 border border-emerald-500/30 flex items-center justify-between">
               <div>
                 <span className="text-xs text-gray-300 uppercase tracking-wider block">Battery Remaining</span>
@@ -219,7 +220,6 @@ export default function DashboardModals({ activeModule, onClose, telemetry, onOp
                 </span>
               </div>
 
-              {/* Graphical Battery Bar */}
               <div className="w-24 h-12 rounded-xl border-2 border-emerald-400/60 p-1 flex items-center relative shadow-[0_0_20px_rgba(16,185,129,0.3)]">
                 <div
                   className="h-full rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-300 transition-all duration-500"
@@ -229,7 +229,6 @@ export default function DashboardModals({ activeModule, onClose, telemetry, onOp
               </div>
             </div>
 
-            {/* Diagnostic Metrics */}
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="p-3 rounded-xl bg-white/5 border border-white/10">
                 <span className="text-gray-400 text-[11px] block">LIPO VOLTAGE</span>
@@ -284,13 +283,19 @@ export default function DashboardModals({ activeModule, onClose, telemetry, onOp
             {/* Top Motion Status */}
             <div className="p-4 rounded-2xl bg-gradient-to-r from-red-950/40 via-purple-950/30 to-slate-900 border border-red-500/30 flex items-center justify-between">
               <div>
-                <span className="text-xs text-gray-400 uppercase tracking-wider block">Accelerometer Motion</span>
+                <span className="text-xs text-gray-400 uppercase tracking-wider block">MPU6050 Accelerometer Motion</span>
                 <div className="flex items-baseline gap-2 mt-0.5">
                   <span className="text-3xl font-extrabold text-white font-mono">{motionMagnitude}</span>
                   <span className="text-xs text-cyan-300">mg vector sum</span>
                 </div>
-                <span className="text-[11px] text-emerald-400 font-semibold block mt-1">
-                  Activity: Normal Playing / Steady Movement
+                <span
+                  className={`text-[11px] font-semibold block mt-1 ${
+                    isJerkAlert ? 'text-red-400' : 'text-emerald-400'
+                  }`}
+                >
+                  {isJerkAlert
+                    ? 'Alert: Sudden Jerk / High-G Movement Detected!'
+                    : 'Activity: Normal Playing / Steady Movement'}
                 </span>
               </div>
 
@@ -318,24 +323,40 @@ export default function DashboardModals({ activeModule, onClose, telemetry, onOp
               </div>
             </div>
 
-            {/* Vitals Grid with clear hardware availability states */}
+            {/* MAX30102 Heart Rate & SpO2 Grid */}
             <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-white/5 border border-white/10">
+              <div
+                className={`p-3 rounded-xl border ${
+                  isAbnormalBpm
+                    ? 'bg-red-950/60 border-red-500/70'
+                    : 'bg-white/5 border-white/10'
+                }`}
+              >
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-gray-400 text-[11px]">HEART RATE</span>
+                  <span className="text-gray-400 text-[11px]">HEART RATE (MAX30102)</span>
                   <Heart className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
                 </div>
-                <div className="text-lg font-extrabold text-rose-400">76 BPM</div>
-                <span className="text-[10px] text-gray-400 block">Pulse Oximeter (MAX30102)</span>
+                <div className={`text-lg font-extrabold ${isAbnormalBpm ? 'text-red-400' : 'text-rose-400'}`}>
+                  {bpm != null ? `${bpm} BPM` : '-- BPM'}
+                </div>
+                <span className="text-[10px] text-gray-400 block">
+                  {isHighBpm
+                    ? 'SOS Threshold Exceeded (>140 BPM)'
+                    : isLowBpm
+                    ? 'SOS Threshold Exceeded (<40 BPM)'
+                    : 'Safe Range: 40 – 140 BPM (SOS outside range)'}
+                </span>
               </div>
 
               <div className="p-3 rounded-xl bg-white/5 border border-white/10">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-gray-400 text-[11px]">BODY TEMPERATURE</span>
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="text-gray-400 text-[11px]">BLOOD OXYGEN (SpO2)</span>
+                  <Droplets className="w-3.5 h-3.5 text-cyan-400" />
                 </div>
-                <div className="text-lg font-extrabold text-amber-400">98.4 °F</div>
-                <span className="text-[10px] text-gray-400 block">Surface Sensor Normal</span>
+                <div className="text-lg font-extrabold text-cyan-400">
+                  {spo2 != null ? `${spo2}%` : '-- %'}
+                </div>
+                <span className="text-[10px] text-gray-400 block">Pulse Oximeter (MAX30102)</span>
               </div>
             </div>
 
@@ -356,7 +377,6 @@ export default function DashboardModals({ activeModule, onClose, telemetry, onOp
         {/* ================= EMERGENCY CONTACTS MODULE ================= */}
         {activeModule === 'contacts' && (
           <div className="space-y-4">
-            {/* SOS Dispatch Button */}
             <div className="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/40 flex items-center justify-between">
               <div>
                 <span className="text-xs font-bold text-rose-400 uppercase tracking-wide block flex items-center gap-1.5">
@@ -375,7 +395,6 @@ export default function DashboardModals({ activeModule, onClose, telemetry, onOp
               </button>
             </div>
 
-            {/* Contacts List */}
             <div className="space-y-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block">
                 Designated Guardians ({contacts.length})

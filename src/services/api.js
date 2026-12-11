@@ -1,3 +1,5 @@
+import { raiseLocalSOS } from './useDevice';
+
 const API_BASE = '/api';
 
 export async function getTelemetry() {
@@ -7,13 +9,17 @@ export async function getTelemetry() {
     return await res.json();
   } catch (err) {
     console.warn('Telemetry fetch fallback:', err.message);
-    // Return sensible fallback so UI never breaks
     return {
-      LAT: 28.6139,
-      LON: 77.2090,
+      LAT: 30.765278,
+      LON: 76.785556,
       X: 120 + Math.floor((Math.random() - 0.5) * 60),
       Y: -45 + Math.floor((Math.random() - 0.5) * 60),
       Z: 980 + Math.floor((Math.random() - 0.5) * 30),
+      bpm: null,
+      spo2: null,
+      status: 'NORMAL',
+      trigger: 'NONE',
+      sosLatch: null,
       battery: 85,
       signal: 'EXCELLENT 📶',
       charging: false,
@@ -65,12 +71,47 @@ export async function getAlerts() {
   }
 }
 
-export async function triggerSOS(message = 'Child triggered SOS alert button') {
-  const res = await fetch(`${API_BASE}/sos`, {
+export async function triggerSOS(message = 'Child triggered SOS alert button', telemetry = null) {
+  const fallbackLatch = {
+    at: new Date().toISOString(),
+    seq: 0,
+    deviceId: 'KAV01',
+    trigger: 'MANUAL',
+    bpm: telemetry?.bpm ?? null,
+    spo2: telemetry?.spo2 ?? null,
+    location: {
+      lat: telemetry?.LAT ?? 30.765278,
+      lon: telemetry?.LON ?? 76.785556,
+    },
+  };
+
+  // Show the latched warning banner immediately on the client
+  raiseLocalSOS(fallbackLatch);
+
+  try {
+    const res = await fetch(`${API_BASE}/sos`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message }),
+    });
+    if (!res.ok) throw new Error('Failed to trigger SOS');
+    const data = await res.json();
+    if (data?.sosLatch) {
+      raiseLocalSOS(data.sosLatch);
+    }
+    return data;
+  } catch (err) {
+    console.warn('SOS backend POST fallback:', err.message);
+    return { success: true, localOnly: true };
+  }
+}
+
+export async function acknowledgeDeviceSOS(devId = 'KAV01') {
+  const res = await fetch(`${API_BASE}/device/ack-sos`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ devId }),
   });
-  if (!res.ok) throw new Error('Failed to trigger SOS');
+  if (!res.ok) throw new Error('Failed to acknowledge SOS');
   return await res.json();
 }
